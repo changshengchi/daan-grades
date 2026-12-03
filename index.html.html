@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班級段考成績查詢系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            muji: {
+              bg: '#F7F5F0',        // 溫潤米白底色
+              card: '#FFFFFF',      // 純白卡片
+              surface: '#EFECE6',   // 淺亞麻灰
+              border: '#E2DDD5',    // 柔和邊框
+              text: '#2C3A47',      // 深藍灰主文字
+              muted: '#6C7A89',     // 輔助灰藍
+              sage: '#5B7A67',      // 鼠尾草綠主色
+              sageLight: '#EBF1ED', // 淺鼠尾草綠
+              sageDark: '#466050',  // 深鼠尾草綠
+              terracotta: '#D97757',// 暖橘強調色
+              terraLight: '#FDF1ED',// 淺暖橘底色
+              amber: '#C88A36',     // 暖琥珀色
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #F7F5F0;
+      color: #2C3A47;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F7F5F0;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D1CBC1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #B5AEA2;
+    }
+    .fade-in {
+      animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* 列印樣式優化 */
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #FFFFFF !important; }
+      .print-shadow-none { box-shadow: none !important; border: 1px solid #ddd !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-muji-sageLight selection:text-muji-sageDark">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-muji-card/90 backdrop-blur-md border-b border-muji-border sticky top-0 z-30 no-print">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-muji-sage text-white flex items-center justify-center shadow-sm shrink-0">
+          <!-- 書本圖示 SVG -->
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 id="headerSchoolTitle" class="font-bold text-base sm:text-lg text-muji-text leading-tight">臺北市立大安國中 702 班</h1>
+          <p id="headerExamSubtitle" class="text-xs text-muji-muted">115學年度第一學期第二次定期評量</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- 雲端連線狀態指示燈 -->
+        <div id="syncBadge" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-muji-surface text-muji-muted">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="syncText">準備中</span>
+        </div>
+
+        <!-- 教師管理切換按鈕 -->
+        <button id="toggleAdminBtn" onclick="handleAdminButtonClick()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-muji-muted hover:text-muji-text hover:bg-muji-surface transition-all">
+          <svg id="adminBtnIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+          </svg>
+          <span id="adminBtnLabel">教師管理</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主要內容區塊 -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
+
+    <!-- ==================== 視圖 1：家長成績查詢介面 ==================== -->
+    <section id="parentView" class="fade-in">
+      <!-- 查詢輸入卡片 -->
+      <div class="max-w-xl mx-auto bg-muji-card rounded-3xl shadow-sm border border-muji-border p-6 sm:p-8 no-print">
+        <div class="text-center mb-6">
+          <span class="inline-block px-3 py-1 rounded-full bg-muji-sageLight text-muji-sageDark text-xs font-semibold tracking-wide mb-2">
+            家長線上成績查詢服務
+          </span>
+          <h2 id="cardSchoolTitle" class="text-2xl sm:text-3xl font-bold text-muji-text tracking-tight">
+            臺北市立大安國中 702 班
+          </h2>
+          <p id="cardExamSubtitle" class="text-sm sm:text-base text-muji-muted mt-1.5">
+            115學年度第一學期第二次定期評量 成績單
+          </p>
+        </div>
+
+        <form id="queryForm" onsubmit="handleParentQuery(event)" class="space-y-4">
+          <div>
+            <label for="idNumberInput" class="block text-sm font-semibold text-muji-text mb-1.5">
+              請輸入貴子弟的「身分證字號」
+            </label>
+            <div class="relative">
+              <input
+                type="password"
+                id="idNumberInput"
+                maxlength="10"
+                autocomplete="off"
+                placeholder="例如：A123456789"
+                class="w-full px-4 py-3.5 pr-12 text-lg font-mono tracking-wider uppercase bg-muji-bg border border-muji-border rounded-2xl focus:outline-none focus:ring-2 focus:ring-muji-sage focus:border-muji-sage transition-all placeholder:text-gray-400 placeholder:font-sans placeholder:tracking-normal placeholder:text-base"
+              />
+              <!-- 顯示/隱藏身分證字號按鈕 -->
+              <button
+                type="button"
+                onclick="toggleIdVisibility()"
+                title="顯示或隱藏輸入內容"
+                class="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-muji-muted hover:text-muji-text rounded-xl transition-colors"
+              >
+                <svg id="eyeOpenIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                </svg>
+                <svg id="eyeClosedIcon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>
+                </svg>
+              </button>
+            </div>
+            <p class="text-xs text-muji-muted mt-1.5 flex items-center gap-1">
+              <svg class="w-3.5 h-3.5 text-muji-sage shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+              </svg>
+              系統採完整比對驗證，僅顯示該位學生的個人成績，保障隱私安全。
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            class="w-full py-3.5 px-6 rounded-2xl bg-muji-sage hover:bg-muji-sageDark active:scale-[0.99] text-white font-semibold text-base shadow-sm transition-all flex items-center justify-center gap-2"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+            </svg>
+            查詢成績
+          </button>
+        </form>
+
+        <!-- 測試用快捷提示（僅在目前資料包含內建範例時顯示，方便老師測試） -->
+        <div id="demoHintBox" class="mt-5 pt-4 border-t border-muji-border/70 text-center">
+          <p class="text-xs text-muji-muted mb-2">目前系統內含範例測試資料，點擊下方可快速體驗查詢效果：</p>
+          <div class="flex flex-wrap justify-center gap-2">
+            <button type="button" onclick="quickTestQuery('A123456789')" class="text-xs px-2.5 py-1 rounded-lg bg-muji-surface hover:bg-muji-border/60 text-muji-text transition-colors">
+              01號 陳宇軒 (A123456789)
+            </button>
+            <button type="button" onclick="quickTestQuery('F223456789')" class="text-xs px-2.5 py-1 rounded-lg bg-muji-surface hover:bg-muji-border/60 text-muji-text transition-colors">
+              02號 林品妍 (F223456789)
+            </button>
+            <button type="button" onclick="quickTestQuery('A198765432')" class="text-xs px-2.5 py-1 rounded-lg bg-muji-surface hover:bg-muji-border/60 text-muji-text transition-colors">
+              03號 張祐誠 (A198765432)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 查無資料友善提示框 -->
+      <div id="notFoundAlert" class="hidden max-w-xl mx-auto mt-6 bg-muji-terraLight border border-muji-terracotta/30 rounded-2xl p-5 text-center fade-in">
+        <div class="w-10 h-10 rounded-full bg-muji-terracotta/15 text-muji-terracotta flex items-center justify-center mx-auto mb-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+          </svg>
+        </div>
+        <h3 class="font-bold text-muji-text text-base">查無相符的成績資料</h3>
+        <p class="text-sm text-muji-muted mt-1">
+          請確認身分證字號（首字英文字母 + 9位數字）是否輸入正確；若確認無誤仍無法查詢，請聯繫班級導師協助確認。
+        </p>
+      </div>
+
+      <!-- 學生個人成績單展示區 -->
+      <div id="scoreCardContainer" class="hidden max-w-3xl mx-auto mt-8 fade-in">
+        <div class="bg-muji-card rounded-3xl shadow-sm border border-muji-border overflow-hidden print-shadow-none">
+          
+          <!-- 成績單頂部橫幅 -->
+          <div class="bg-muji-sage text-white px-6 py-5 sm:px-8 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2 text-muji-sageLight text-xs font-medium mb-1">
+                <span id="sheetSchoolLabel">臺北市立大安國中 702 班</span>
+                <span>•</span>
+                <span id="sheetExamLabel">115學年度第一學期第二次定期評量</span>
+              </div>
+              <div class="flex items-baseline gap-3">
+                <span id="studentSeatBadge" class="px-2.5 py-0.5 rounded-lg bg-white/20 text-white text-sm font-bold">01 號</span>
+                <h2 id="studentNameDisplay" class="text-2xl sm:text-3xl font-bold tracking-wide">陳宇軒</h2>
+                <span class="text-sm text-white/80">同學 個人成績單</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 no-print">
+              <button onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                </svg>
+                列印 / 存成PDF
+              </button>
+              <button onclick="clearScoreCard()" class="px-3.5 py-2 rounded-xl bg-white text-muji-sageDark hover:bg-muji-sageLight text-xs sm:text-sm font-semibold transition-colors">
+                清除查詢
+              </button>
+            </div>
+          </div>
+
+          <!-- 五科重點總覽卡片（快速掌握各科總分與五科平均） -->
+          <div class="p-6 sm:p-8">
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-7">
+              <div class="bg-muji-bg rounded-2xl p-3.5 text-center border border-muji-border/60">
+                <div class="text-xs text-muji-muted font-medium">國文總分</div>
+                <div id="summaryChinese" class="text-2xl font-bold text-muji-text mt-1">--</div>
+              </div>
+              <div class="bg-muji-bg rounded-2xl p-3.5 text-center border border-muji-border/60">
+                <div class="text-xs text-muji-muted font-medium">英文總分</div>
+                <div id="summaryEnglish" class="text-2xl font-bold text-muji-text mt-1">--</div>
+              </div>
+              <div class="bg-muji-bg rounded-2xl p-3.5 text-center border border-muji-border/60">
+                <div class="text-xs text-muji-muted font-medium">數學總分</div>
+                <div id="summaryMath" class="text-2xl font-bold text-muji-text mt-1">--</div>
+              </div>
+              <div class="bg-muji-bg rounded-2xl p-3.5 text-center border border-muji-border/60">
+                <div class="text-xs text-muji-muted font-medium">社會平均</div>
+                <div id="summarySocial" class="text-2xl font-bold text-muji-text mt-1">--</div>
+              </div>
+              <div class="bg-muji-bg rounded-2xl p-3.5 text-center border border-muji-border/60">
+                <div class="text-xs text-muji-muted font-medium">自然(生物)</div>
+                <div id="summaryBio" class="text-2xl font-bold text-muji-text mt-1">--</div>
+              </div>
+              <div class="bg-muji-sageLight rounded-2xl p-3.5 text-center border border-muji-sage/30">
+                <div class="text-xs text-muji-sageDark font-semibold">五科總平均</div>
+                <div id="summaryTotalAvg" class="text-2xl font-bold text-muji-sageDark mt-1">--</div>
+              </div>
+            </div>
+
+            <!-- 視圖切換標籤：詳細分數表 vs 長條圖分析 -->
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-base sm:text-lg text-muji-text flex items-center gap-2">
+                <span class="w-1.5 h-5 rounded-full bg-muji-sage inline-block"></span>
+                各科成績明細表
+              </h3>
+              <div class="inline-flex rounded-xl bg-muji-surface p-1 no-print">
+                <button id="tabTableBtn" onclick="switchResultSubTab('table')" class="px-3 py-1 rounded-lg text-xs font-semibold bg-white text-muji-text shadow-sm transition-all">
+                  成績明細
+                </button>
+                <button id="tabChartBtn" onclick="switchResultSubTab('chart')" class="px-3 py-1 rounded-lg text-xs font-semibold text-muji-muted hover:text-muji-text transition-all">
+                  視覺圖表
+                </button>
+              </div>
+            </div>
+
+            <!-- 子頁籤 A：完整成績明細表格 -->
+            <div id="resultTablePane" class="space-y-4">
+              <div class="overflow-x-auto rounded-2xl border border-muji-border">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="bg-muji-surface text-muji-text text-xs sm:text-sm font-semibold border-b border-muji-border">
+                      <th class="py-3.5 px-4 w-28">科目</th>
+                      <th class="py-3.5 px-4">細項分數構成</th>
+                      <th class="py-3.5 px-4 text-right w-32">科目總分 / 平均</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-muji-border text-sm sm:text-base">
+                    <!-- 國文 -->
+                    <tr class="hover:bg-muji-bg/50 transition-colors">
+                      <td class="py-4 px-4 font-bold text-muji-text align-top">
+                        <div class="flex items-center gap-2">
+                          <span class="w-2.5 h-2.5 rounded-full bg-[#5B7A67]"></span>
+                          國文科
+                        </div>
+                      </td>
+                      <td class="py-4 px-4">
+                        <div class="flex flex-wrap gap-2 sm:gap-4 text-sm">
+                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muji-bg border border-muji-border/70">
+                            <span class="text-muji-muted">選擇題：</span>
+                            <strong id="detailChiChoice" class="font-semibold text-muji-text">--</strong>
+                          </span>
+                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muji-bg border border-muji-border/70">
+                            <span class="text-muji-muted">手寫題：</span>
+                            <strong id="detailChiHand" class="font-semibold text-muji-text">--</strong>
+                          </span>
+                        </div>
+                      </td>
+                      <td class="py-4 px-4 text-right align-middle">
+                        <span class="text-xs text-muji-muted block">國文總分</span>
+                        <span id="detailChiTotal" class="text-xl font-bold text-muji-sageDark">--</span>
+                      </td>
+                    </tr>
+
+                    <!-- 英文 -->
+                    <tr class="hover:bg-muji-bg/50 transition-colors">
+                      <td class="py-4 px-4 font-bold text-muji-text align-top">
+                        <div class="flex items-center gap-2">
+                          <span class="w-2.5 h-2.5 rounded-full bg-[#6B8E9B]"></span>
+                          英文科
+                        </div>
+                      </td>
+                      <td class="py-4 px-4">
+                        <div class="flex flex-wrap gap-2 sm:gap-4 text-sm">
+                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muji-bg border border-muji-border/70">
+                            <span class="text-muji-muted">選擇題：</span>
+                            <strong id="detailEngChoice" class="font-semibold text-muji-text">--</strong>
+                          </span>
+                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muji-bg border border-muji-border/70">
+                            <span class="text-muji-muted">手寫題：</span>
+                            <strong id="detailEngHand" class="font-semibold text-muji-text">--</strong>
+                          </span>
+                        </div>
+                      </td>
+                      <td class="py-4 px-4 text-right align-middle">
+                        <span class="text-xs text-muji-muted block">英文總分</span>
+                        <span id="detailEngTotal" class="text-xl font-bold text-muji-sageDark">--</span>
+                      </td>
+                    </tr>
+
+                    <!-- 數學 -->
+                    <tr class="hover:bg-muji-bg/50 transition-colors">
+                      <td class="py-4 px-4 font-bold text-muji-text align-top">
+                        <div class="flex items-center gap-2">
+                          <span class="w-2.5 h-2.5 rounded-full bg-[#D97757]"></span>
+                          數學科
+                        </div>
+                      </td>
+                      <td class="py-4 px-4">
+                        <div class="flex flex-wrap gap-2 sm:gap-4 text-sm">
+                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muji-bg border border-muji-border/70">
+                            <span class="text-muji-muted">選擇題：</span>
+                            <strong id="detailMathChoice" class="font-semibold text-muji-text">--</strong>
+                          </span>
+                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muji-bg border border-muji-border/70">
+                            <span class="text-muji-muted">非選題：</span>
+                            <strong id="detailMathNonChoice" class="font-semibold text-muji-text">--</strong>
+                          </span>
+                        </div>
+                      </td>
+                      <td class="py-4 px-4 text-right align-middle">
+                        <span class="text-xs text-muji-muted block">數學總分</span>
+                        <span id="detailMathTotal" class="text-xl font-bold text-muji-sageDark">--</span>
+                      </td>
+                    </tr>
+
+                    <!-- 社會科（歷史、地理、公民 + 三科平均） -->
+                    <tr class="hover:bg-muji-bg/50 transition-colors">
+                      <td class="py-4 px-4 font-bold text-muji-text align-top">
+                        <div class="flex items-center gap-2">
+                          <span class="w-2.5 h-2.5 rounded-full bg-[#C88A36]"></span>
+                          社會科
+                        </div>
+                      </td>
+                      <td class="py-4 px-4">
+                        <div class="flex flex-wrap gap-2 sm:gap-3 text-sm">
+                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muji-bg border border-muji-border/70">
+                            <span class="text-muji-muted">歷史：</span>
+                            <strong id="detailHistory" class="font-semibold text-muji-text">--</strong>
+                          </span>
+                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muji-bg border border-muji-border/70">
+                            <span class="text-muji-muted">地理：</span>
+                            <strong id="detailGeography" class="font-semibold text-muji-text">--</strong>
+                          </span>
+                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muji-bg border border-muji-border/70">
+                            <span class="text-muji-muted">公民：</span>
+                            <strong id="detailCivics" class="font-semibold text-muji-text">--</strong>
+                          </span>
+                        </div>
+                        <p class="text-xs text-muji-muted mt-1.5">※ 社會平均計算方式：(歷史 + 地理 + 公民) ÷ 3</p>
+                      </td>
+                      <td class="py-4 px-4 text-right align-middle">
+                        <span class="text-xs text-muji-muted block">社會三科平均</span>
+                        <span id="detailSocialAvg" class="text-xl font-bold text-muji-sageDark">--</span>
+                      </td>
+                    </tr>
+
+                    <!-- 自然科（生物） -->
+                    <tr class="hover:bg-muji-bg/50 transition-colors">
+                      <td class="py-4 px-4 font-bold text-muji-text align-top">
+                        <div class="flex items-center gap-2">
+                          <span class="w-2.5 h-2.5 rounded-full bg-[#7A8B69]"></span>
+                          自然科
+                        </div>
+                      </td>
+                      <td class="py-4 px-4">
+                        <div class="flex flex-wrap gap-2 text-sm">
+                          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muji-bg border border-muji-border/70">
+                            <span class="text-muji-muted">生物單科成績：</span>
+                            <strong id="detailBiologyInline" class="font-semibold text-muji-text">--</strong>
+                          </span>
+                        </div>
+                      </td>
+                      <td class="py-4 px-4 text-right align-middle">
+                        <span class="text-xs text-muji-muted block">生物分數</span>
+                        <span id="detailBiology" class="text-xl font-bold text-muji-sageDark">--</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- 子頁籤 B：各科長條圖視覺化分析 -->
+            <div id="resultChartPane" class="hidden bg-muji-bg rounded-2xl p-5 sm:p-6 border border-muji-border">
+              <div class="flex items-center justify-between mb-4">
+                <span class="text-sm font-semibold text-muji-text">各科成績表現分布（滿分 100 分）</span>
+                <span class="text-xs text-muji-muted">含社會三科獨立表現</span>
+              </div>
+              <div id="barChartContainer" class="space-y-3.5">
+                <!-- 由 JS 動態生成精美長條圖 -->
+              </div>
+            </div>
+
+            <!-- 導師評語區塊（若有填寫才顯示） -->
+            <div id="teacherCommentBox" class="mt-6 bg-muji-bg/90 rounded-2xl p-4 sm:p-5 border border-muji-border flex items-start gap-3.5">
+              <div class="w-9 h-9 rounded-xl bg-muji-sageLight text-muji-sageDark flex items-center justify-center shrink-0 mt-0.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"></path>
+                </svg>
+              </div>
+              <div>
+                <h4 class="text-sm font-bold text-muji-text">導師給家長與孩子的鼓勵</h4>
+                <p id="teacherCommentText" class="text-sm text-muji-text/90 leading-relaxed mt-1">
+                  表現穩定，繼續保持良好的學習節奏！
+                </p>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 視圖 2：教師管理後台 ==================== -->
+    <section id="adminView" class="hidden fade-in space-y-6">
+      
+      <!-- 後台頂部控制列 -->
+      <div class="bg-muji-card rounded-3xl shadow-sm border border-muji-border p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full bg-muji-sage text-white text-xs font-semibold">教師管理模式</span>
+            <span id="studentCountBadge" class="text-xs font-medium text-muji-muted">目前共 3 筆學生成績</span>
+          </div>
+          <h2 class="text-xl font-bold text-muji-text mt-1">班級成績資料與系統設定</h2>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button onclick="exportStandaloneHtml()" class="px-4 py-2.5 rounded-xl bg-muji-terracotta hover:bg-[#c56647] text-white text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+            </svg>
+            匯出家長專用獨立 HTML 檔
+          </button>
+          <button onclick="exitAdminView()" class="px-4 py-2.5 rounded-xl bg-muji-surface hover:bg-muji-border text-muji-text text-sm font-semibold transition-all">
+            返回家長查詢頁
+          </button>
+        </div>
+      </div>
+
+      <!-- 後台功能分頁導覽 -->
+      <div class="flex flex-wrap gap-2 border-b border-muji-border pb-3">
+        <button id="adminTabImport" onclick="switchAdminTab('import')" class="px-4 py-2 rounded-xl text-sm font-semibold bg-muji-sage text-white shadow-sm transition-all">
+          1. Excel 批次貼上匯入
+        </button>
+        <button id="adminTabList" onclick="switchAdminTab('list')" class="px-4 py-2 rounded-xl text-sm font-semibold bg-muji-card text-muji-muted hover:text-muji-text border border-muji-border transition-all">
+          2. 成績總表預覽與編輯
+        </button>
+        <button id="adminTabSettings" onclick="switchAdminTab('settings')" class="px-4 py-2 rounded-xl text-sm font-semibold bg-muji-card text-muji-muted hover:text-muji-text border border-muji-border transition-all">
+          3. 班級標題與密碼設定
+        </button>
+      </div>
+
+      <!-- 分頁 1：Excel 批次貼上匯入 -->
+      <div id="adminPaneImport" class="bg-muji-card rounded-3xl shadow-sm border border-muji-border p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="text-lg font-bold text-muji-text">從 Excel / Google 試算表直接複製貼上</h3>
+            <p class="text-sm text-muji-muted mt-0.5">系統會自動計算「國文總分」、「英文總分」、「數學總分」與「社會三科平均」，無需手動加總。</p>
+          </div>
+          <button type="button" onclick="fillSamplePasteText()" class="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-muji-sageLight text-muji-sageDark hover:bg-muji-sage hover:text-white text-xs font-semibold transition-colors">
+            填入範例格式測試
+          </button>
+        </div>
+
+        <!-- 欄位順序說明條 -->
+        <div class="bg-muji-bg rounded-2xl p-4 border border-muji-border">
+          <div class="text-xs font-bold text-muji-sageDark mb-1.5">請依照以下 14 個欄位順序複製貼上（支援 Tab 分隔或逗號分隔，自動忽略標題列）：</div>
+          <div class="flex flex-wrap gap-1.5 text-xs font-mono">
+            <span class="px-2 py-1 rounded bg-white border border-muji-border">1.座號</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border">2.姓名</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border font-bold text-muji-terracotta">3.身分證字號</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border">4.國文選擇</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border">5.國文手寫</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border">6.英文選擇</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border">7.英文手寫</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border">8.數學選擇</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border">9.數學非選</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border">10.歷史</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border">11.地理</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border">12.公民</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border">13.生物</span>
+            <span class="px-2 py-1 rounded bg-white border border-muji-border text-muji-muted">14.老師評語(選填)</span>
+          </div>
+        </div>
+
+        <textarea
+          id="excelPasteArea"
+          rows="8"
+          placeholder="請在此貼上從 Excel 或 Google 試算表複製的儲存格內容...&#10;例如：&#10;01	陳宇軒	A123456789	68	20	72	18	65	15	88	84	92	86	國英表現亮眼，數學非選題可再多加練習！"
+          class="w-full p-4 rounded-2xl bg-muji-bg border border-muji-border font-mono text-sm focus:outline-none focus:ring-2 focus:ring-muji-sage"
+        ></textarea>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-4 text-sm">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="importMode" value="replace" checked class="text-muji-sage focus:ring-muji-sage">
+              <span>覆蓋現有全部名單</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="importMode" value="merge" class="text-muji-sage focus:ring-muji-sage">
+              <span>合併更新（同身分證覆蓋，新學生新增）</span>
+            </label>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="document.getElementById('excelPasteArea').value=''" class="px-4 py-2.5 rounded-xl bg-muji-surface hover:bg-muji-border text-muji-text text-sm font-medium transition-colors">
+              清空輸入框
+            </button>
+            <button type="button" onclick="parseAndImportData()" class="px-6 py-2.5 rounded-xl bg-muji-sage hover:bg-muji-sageDark text-white text-sm font-semibold shadow-sm transition-all">
+              解析並匯入成績
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 分頁 2：成績總表預覽與單筆編輯 -->
+      <div id="adminPaneList" class="hidden bg-muji-card rounded-3xl shadow-sm border border-muji-border p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-lg font-bold text-muji-text">班級成績總表（即時計算預覽）</h3>
+            <p class="text-xs text-muji-muted mt-0.5">點擊「編輯」可微調單一學生分數，所有總分與社會平均皆自動即時計算。</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="openEditModal(null)" class="px-3.5 py-2 rounded-xl bg-muji-sage text-white hover:bg-muji-sageDark text-xs sm:text-sm font-semibold transition-colors">
+              + 新增單筆學生
+            </button>
+            <button onclick="restoreDemoData()" class="px-3.5 py-2 rounded-xl bg-muji-surface text-muji-text hover:bg-muji-border text-xs sm:text-sm font-medium transition-colors">
+              重設為3筆範例
+            </button>
+            <button onclick="confirmClearAllStudents()" class="px-3.5 py-2 rounded-xl bg-muji-terraLight text-muji-terracotta hover:bg-muji-terracotta hover:text-white text-xs sm:text-sm font-medium transition-colors">
+              清空全部資料
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-2xl border border-muji-border">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm whitespace-nowrap">
+            <thead>
+              <tr class="bg-muji-surface text-muji-text font-semibold border-b border-muji-border">
+                <th class="py-3 px-3">座號</th>
+                <th class="py-3 px-3">姓名</th>
+                <th class="py-3 px-3">身分證字號</th>
+                <th class="py-3 px-3 text-right">國(選/手)</th>
+                <th class="py-3 px-3 text-right bg-muji-sageLight/60 text-muji-sageDark">國文總分</th>
+                <th class="py-3 px-3 text-right">英(選/手)</th>
+                <th class="py-3 px-3 text-right bg-muji-sageLight/60 text-muji-sageDark">英文總分</th>
+                <th class="py-3 px-3 text-right">數(選/非)</th>
+                <th class="py-3 px-3 text-right bg-muji-sageLight/60 text-muji-sageDark">數學總分</th>
+                <th class="py-3 px-3 text-right">歷 / 地 / 公</th>
+                <th class="py-3 px-3 text-right bg-muji-sageLight/60 text-muji-sageDark">社會平均</th>
+                <th class="py-3 px-3 text-right">生物</th>
+                <th class="py-3 px-3 text-center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="adminTableBody" class="divide-y divide-muji-border">
+              <!-- 由 JS 動態渲染 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 分頁 3：班級標題與密碼設定 -->
+      <div id="adminPaneSettings" class="hidden bg-muji-card rounded-3xl shadow-sm border border-muji-border p-6 max-w-2xl space-y-5">
+        <h3 class="text-lg font-bold text-muji-text">系統標題與教師密碼設定</h3>
+        
+        <div class="space-y-4">
+          <div>
+            <label class="block text-sm font-semibold text-muji-text mb-1">學校與班級名稱</label>
+            <input type="text" id="settingSchoolTitle" class="w-full px-4 py-2.5 rounded-xl bg-muji-bg border border-muji-border text-sm focus:outline-none focus:ring-2 focus:ring-muji-sage" />
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-muji-text mb-1">段考名稱 / 副標題</label>
+            <input type="text" id="settingExamSubtitle" class="w-full px-4 py-2.5 rounded-xl bg-muji-bg border border-muji-border text-sm focus:outline-none focus:ring-2 focus:ring-muji-sage" />
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-muji-text mb-1">教師管理後台密碼（預設 1234）</label>
+            <input type="text" id="settingAdminPassword" class="w-full px-4 py-2.5 rounded-xl bg-muji-bg border border-muji-border text-sm font-mono focus:outline-none focus:ring-2 focus:ring-muji-sage" />
+          </div>
+          <div class="pt-2">
+            <label class="inline-flex items-center gap-2.5 cursor-pointer">
+              <input type="checkbox" id="settingMaskName" class="w-4 h-4 rounded text-muji-sage focus:ring-muji-sage">
+              <span class="text-sm text-muji-text">查詢結果將學生姓名中間字遮罩（例如：陳Ｏ軒）</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-muji-border flex justify-end">
+          <button onclick="saveSystemSettings()" class="px-6 py-2.5 rounded-xl bg-muji-sage hover:bg-muji-sageDark text-white text-sm font-semibold shadow-sm transition-all">
+            儲存設定
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- 頁尾 -->
+  <footer class="py-6 text-center text-xs text-muji-muted no-print">
+    <p id="footerText">臺北市立大安國中 702 班 導師室製 • 家長成績查詢系統</p>
+  </footer>
+
+  <!-- ==================== 教師密碼驗證彈窗 ==================== -->
+  <div id="passwordModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-muji-card rounded-3xl max-w-sm w-full p-6 shadow-xl border border-muji-border fade-in">
+      <h3 class="text-lg font-bold text-muji-text">教師管理驗證</h3>
+      <p class="text-xs text-muji-muted mt-1">請輸入教師管理密碼以進入後台（預設密碼：1234）</p>
+      <form onsubmit="verifyAdminPassword(event)" class="mt-4 space-y-4">
+        <input
+          type="password"
+          id="adminPasswordInput"
+          placeholder="請輸入密碼"
+          class="w-full px-4 py-3 rounded-xl bg-muji-bg border border-muji-border text-center text-lg tracking-widest focus:outline-none focus:ring-2 focus:ring-muji-sage"
+        />
+        <p id="passwordErrorMsg" class="hidden text-xs text-muji-terracotta text-center font-medium">密碼錯誤，請重新輸入</p>
+        <div class="flex gap-2">
+          <button type="button" onclick="closePasswordModal()" class="flex-1 py-2.5 rounded-xl bg-muji-surface text-muji-text text-sm font-semibold hover:bg-muji-border transition-colors">
+            取消
+          </button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-muji-sage text-white text-sm font-semibold hover:bg-muji-sageDark transition-colors">
+            確認進入
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 單筆學生編輯 / 新增彈窗 ==================== -->
+  <div id="editStudentModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-muji-card rounded-3xl max-w-2xl w-full p-6 shadow-xl border border-muji-border my-8 fade-in">
+      <div class="flex items-center justify-between pb-3 border-b border-muji-border">
+        <h3 id="editModalTitle" class="text-lg font-bold text-muji-text">編輯學生成績</h3>
+        <button onclick="closeEditModal()" class="p-1.5 rounded-lg text-muji-muted hover:bg-muji-surface">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <form id="editStudentForm" onsubmit="saveEditedStudent(event)" class="mt-4 space-y-4 text-sm">
+        <input type="hidden" id="editOriginalId" />
+        
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-muji-muted mb-1">座號</label>
+            <input type="text" id="editSeat" required placeholder="01" class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muji-muted mb-1">學生姓名</label>
+            <input type="text" id="editName" required placeholder="王小明" class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muji-muted mb-1">身分證字號</label>
+            <input type="text" id="editIdNumber" required maxlength="10" placeholder="A123456789" class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border font-mono uppercase" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-muji-border/60">
+          <div>
+            <label class="block text-xs font-semibold text-muji-muted mb-1">國文選擇</label>
+            <input type="number" step="0.1" id="editChiChoice" required class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muji-muted mb-1">國文手寫</label>
+            <input type="number" step="0.1" id="editChiHand" required class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muji-muted mb-1">英文選擇</label>
+            <input type="number" step="0.1" id="editEngChoice" required class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muji-muted mb-1">英文手寫</label>
+            <input type="number" step="0.1" id="editEngHand" required class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-muji-muted mb-1">數學選擇</label>
+            <input type="number" step="0.1" id="editMathChoice" required class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muji-muted mb-1">數學非選</label>
+            <input type="number" step="0.1" id="editMathNonChoice" required class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label class="block text-xs font-semibold text-muji-muted mb-1">生物（自然科）</label>
+            <input type="number" step="0.1" id="editBiology" required class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-muji-muted mb-1">歷史</label>
+            <input type="number" step="0.1" id="editHistory" required class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muji-muted mb-1">地理</label>
+            <input type="number" step="0.1" id="editGeography" required class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muji-muted mb-1">公民</label>
+            <input type="number" step="0.1" id="editCivics" required class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-muji-muted mb-1">導師評語（選填）</label>
+          <input type="text" id="editComment" placeholder="輸入給家長或孩子的鼓勵話語..." class="w-full px-3 py-2 rounded-xl bg-muji-bg border border-muji-border" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-muji-border">
+          <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-xl bg-muji-surface text-muji-text font-semibold">取消</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-muji-sage text-white font-semibold hover:bg-muji-sageDark">儲存資料</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 自訂確認對話框（取代 confirm） ==================== -->
+  <div id="confirmDialogModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-muji-card rounded-3xl max-w-sm w-full p-6 shadow-xl border border-muji-border fade-in">
+      <h3 id="confirmDialogTitle" class="text-lg font-bold text-muji-text">確認操作</h3>
+      <p id="confirmDialogMessage" class="text-sm text-muji-muted mt-2">確定要執行此動作嗎？</p>
+      <div class="flex gap-2 mt-5">
+        <button id="confirmCancelBtn" class="flex-1 py-2.5 rounded-xl bg-muji-surface text-muji-text text-sm font-semibold">取消</button>
+        <button id="confirmOkBtn" class="flex-1 py-2.5 rounded-xl bg-muji-terracotta text-white text-sm font-semibold">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 浮動提示訊息 Toast ==================== -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 嵌入式資料區塊（匯出家長專用獨立 HTML 時，系統會將加密編碼資料寫入此標籤） -->
+  <script id="EMBEDDED_CLASS_PAYLOAD" type="application/json">null</script>
+
+  <!-- ==================== 應用程式核心邏輯與 Firebase 雲端同步 ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // 內建 3 筆範例測試資料
+    const DEFAULT_DEMO_STUDENTS = [
+      {
+        seat: "01",
+        name: "陳宇軒",
+        idNumber: "A123456789",
+        chiChoice: 68,
+        chiHand: 20,
+        engChoice: 72,
+        engHand: 18,
+        mathChoice: 65,
+        mathNonChoice: 15,
+        history: 88,
+        geography: 84,
+        civics: 92,
+        biology: 86,
+        comment: "國英表現十分亮眼，社會科也很穩健！數學非選題的計算步驟可以再寫得更完整喔。"
+      },
+      {
+        seat: "02",
+        name: "林品妍",
+        idNumber: "F223456789",
+        chiChoice: 74,
+        chiHand: 21,
+        engChoice: 76,
+        engHand: 19,
+        mathChoice: 75,
+        mathNonChoice: 18,
+        history: 94,
+        geography: 90,
+        civics: 96,
+        biology: 92,
+        comment: "各科發展非常均衡且優秀，上課專注度高，繼續保持這份學習熱情！"
+      },
+      {
+        seat: "03",
+        name: "張祐誠",
+        idNumber: "A198765432",
+        chiChoice: 58,
+        chiHand: 16,
+        engChoice: 60,
+        engHand: 14,
+        mathChoice: 68,
+        mathNonChoice: 16,
+        history: 76,
+        geography: 72,
+        civics: 80,
+        biology: 84,
+        comment: "數理與生物科觀念清晰！國英手寫與閱讀理解若能每天花15分鐘練習，下次一定能大幅進步。"
+      }
+    ];
+
+    const DEFAULT_SETTINGS = {
+      schoolTitle: "臺北市立大安國中 702 班",
+      examSubtitle: "115學年度第一學期第二次定期評量",
+      adminPassword: "1234",
+      maskName: false
+    };
+
+    // 全域狀態
+    let appState = {
+      settings: { ...DEFAULT_SETTINGS },
+      students: JSON.parse(JSON.stringify(DEFAULT_DEMO_STUDENTS)),
+      isDemoData: true
+    };
+
+    let isAdminAuthenticated = false;
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let isStandaloneExportedMode = false;
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-class-grades-app';
+
+    // 格式化數字（保留最多小數點後兩位，並去除多餘的 .00）
+    function formatScore(num) {
+      if (num === null || num === undefined || isNaN(num)) return "--";
+      return Number(Math.round(num * 100) / 100).toString();
+    }
+
+    // 計算單一學生的衍生分數（國文總分、英文總分、數學總分、社會平均、五科總平均）
+    function calculateStudentMetrics(s) {
+      const chiTotal = Number(s.chiChoice || 0) + Number(s.chiHand || 0);
+      const engTotal = Number(s.engChoice || 0) + Number(s.engHand || 0);
+      const mathTotal = Number(s.mathChoice || 0) + Number(s.mathNonChoice || 0);
+      const socialSum = Number(s.history || 0) + Number(s.geography || 0) + Number(s.civics || 0);
+      const socialAvg = Math.round((socialSum / 3) * 10) / 10; // 四捨五入取到小數點後一位
+      const bio = Number(s.biology || 0);
+      const fiveSubjectAvg = Math.round(((chiTotal + engTotal + mathTotal + socialAvg + bio) / 5) * 10) / 10;
+
+      return {
+        chiTotal: Math.round(chiTotal * 10) / 10,
+        engTotal: Math.round(engTotal * 10) / 10,
+        mathTotal: Math.round(mathTotal * 10) / 10,
+        socialAvg,
+        bio,
+        fiveSubjectAvg
+      };
+    }
+
+    // UTF-8 Base64 編碼與解碼（用於獨立 HTML 匯出模式）
+    function encodePayload(obj) {
+      const jsonStr = JSON.stringify(obj);
+      const bytes = new TextEncoder().encode(jsonStr);
+      let binStr = '';
+      bytes.forEach(b => binStr += String.fromCharCode(b));
+      return btoa(binStr);
+    }
+
+    function decodePayload(base64Str) {
+      const binStr = atob(base64Str);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) {
+        bytes[i] = binStr.charCodeAt(i);
+      }
+      const jsonStr = new TextDecoder().decode(bytes);
+      return JSON.parse(jsonStr);
+    }
+
+    // 更新連線狀態指示燈
+    function setSyncStatus(status, text) {
+      const dot = document.getElementById('syncDot');
+      const label = document.getElementById('syncText');
+      if (!dot || !label) return;
+      label.textContent = text;
+      dot.className = 'w-2 h-2 rounded-full ' + (
+        status === 'cloud' ? 'bg-emerald-500' :
+        status === 'standalone' ? 'bg-sky-500' :
+        'bg-amber-400'
+      );
+    }
+
+    // 初始化資料來源（優先檢查是否為匯出的家長專用獨立檔案，否則連接 Firestore 雲端）
+    async function initAppData() {
+      try {
+        const embeddedEl = document.getElementById('EMBEDDED_CLASS_PAYLOAD');
+        const rawEmbedded = embeddedEl ? embeddedEl.textContent.trim() : 'null';
+
+        if (rawEmbedded && rawEmbedded !== 'null') {
+          const parsed = decodePayload(rawEmbedded);
+          if (parsed && parsed.students) {
+            appState.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
+            appState.students = parsed.students;
+            appState.isDemoData = false;
+            isStandaloneExportedMode = true;
+            setSyncStatus('standalone', '獨立離線查詢版');
+            applySettingsToUI();
+            renderAdminTable();
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn("解析內嵌資料失敗，改用標準模式:", e);
+      }
+
+      // 初始化 Firebase 雲端資料庫
+      try {
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          const firebaseConfig = JSON.parse(__firebase_config);
+          const app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+
+          // 遵守 RULE 3：先完成驗證再進行任何 Firestore 操作
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+          currentUser = auth.currentUser;
+
+          if (currentUser) {
+            // 遵守 RULE 1：嚴格使用 /artifacts/{appId}/public/data/{collectionName}
+            const classDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'class_grades', 'main_sheet');
+            onSnapshot(classDocRef, (snapshot) => {
+              if (snapshot.exists()) {
+                const data = snapshot.data();
+                if (data.settings) appState.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+                if (Array.isArray(data.students)) {
+                  appState.students = data.students;
+                  appState.isDemoData = false;
+                }
+                applySettingsToUI();
+                renderAdminTable();
+              }
+              setSyncStatus('cloud', '雲端即時同步');
+            }, (error) => {
+              console.error("Firestore 監聽錯誤:", error);
+              setSyncStatus('local', '本機測試模式');
+            });
+          }
+        } else {
+          setSyncStatus('local', '本機測試模式');
+        }
+      } catch (err) {
+        console.error("Firebase 初始化失敗，切換至本機模式:", err);
+        setSyncStatus('local', '本機測試模式');
+      }
+
+      applySettingsToUI();
+      renderAdminTable();
+    }
+
+    // 儲存資料至雲端 Firestore（若在雲端模式下）
+    async function persistDataToCloud() {
+      if (isStandaloneExportedMode || !db || !currentUser) return;
+      try {
+        const classDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'class_grades', 'main_sheet');
+        await setDoc(classDocRef, {
+          settings: appState.settings,
+          students: appState.students,
+          updatedAt: new Date().toISOString()
+        });
+      } catch (err) {
+        console.error("雲端儲存失敗:", err);
+        showToast("雲端同步發生異常，資料已暫存於目前畫面", "error");
+      }
+    }
+
+    // 套用標題與設定至畫面
+    function applySettingsToUI() {
+      const { schoolTitle, examSubtitle, adminPassword, maskName } = appState.settings;
+      document.title = `${schoolTitle} - 成績查詢系統`;
+      document.getElementById('headerSchoolTitle').textContent = schoolTitle;
+      document.getElementById('headerExamSubtitle').textContent = examSubtitle;
+      document.getElementById('cardSchoolTitle').textContent = schoolTitle;
+      document.getElementById('cardExamSubtitle').textContent = `${examSubtitle} 成績單`;
+      document.getElementById('sheetSchoolLabel').textContent = schoolTitle;
+      document.getElementById('sheetExamLabel').textContent = examSubtitle;
+      document.getElementById('footerText').textContent = `${schoolTitle} 導師室製 • 家長成績查詢系統`;
+
+      // 後台設定欄位同步
+      document.getElementById('settingSchoolTitle').value = schoolTitle;
+      document.getElementById('settingExamSubtitle').value = examSubtitle;
+      document.getElementById('settingAdminPassword').value = adminPassword;
+      document.getElementById('settingMaskName').checked = !!maskName;
+
+      // 範例測試提示框顯示控制
+      const demoHint = document.getElementById('demoHintBox');
+      if (demoHint) {
+        demoHint.style.display = appState.isDemoData ? 'block' : 'none';
+      }
+    }
+
+    // 姓名遮罩處理
+    function formatStudentName(name) {
+      if (!appState.settings.maskName || !name) return name;
+      if (name.length === 2) return name[0] + 'Ｏ';
+      if (name.length >= 3) {
+        return name[0] + 'Ｏ'.repeat(name.length - 2) + name[name.length - 1];
+      }
+      return name;
+    }
+
+    // ==================== 家長查詢功能 ====================
+    window.toggleIdVisibility = function () {
+      const input = document.getElementById('idNumberInput');
+      const eyeOpen = document.getElementById('eyeOpenIcon');
+      const eyeClosed = document.getElementById('eyeClosedIcon');
+      if (input.type === 'password') {
+        input.type = 'text';
+        eyeOpen.classList.add('hidden');
+        eyeClosed.classList.remove('hidden');
+      } else {
+        input.type = 'password';
+        eyeOpen.classList.remove('hidden');
+        eyeClosed.classList.add('hidden');
+      }
+    };
+
+    window.quickTestQuery = function (sampleId) {
+      const input = document.getElementById('idNumberInput');
+      input.value = sampleId;
+      input.type = 'text';
+      document.getElementById('eyeOpenIcon').classList.add('hidden');
+      document.getElementById('eyeClosedIcon').classList.remove('hidden');
+      handleParentQuery(new Event('submit'));
+    };
+
+    window.handleParentQuery = function (e) {
+      e.preventDefault();
+      const rawInput = document.getElementById('idNumberInput').value || '';
+      const cleanId = rawInput.trim().toUpperCase().replace(/\s+/g, '');
+      document.getElementById('idNumberInput').value = cleanId;
+
+      const scoreCard = document.getElementById('scoreCardContainer');
+      const notFound = document.getElementById('notFoundAlert');
+
+      if (!cleanId) {
+        showToast("請先輸入學生的身分證字號", "warning");
+        return;
+      }
+
+      // 完整比對身分證字號
+      const student = appState.students.find(
+        (s) => (s.idNumber || '').trim().toUpperCase() === cleanId
+      );
+
+      if (!student) {
+        scoreCard.classList.add('hidden');
+        notFound.classList.remove('hidden');
+        return;
+      }
+
+      notFound.classList.add('hidden');
+      renderStudentScoreCard(student);
+      scoreCard.classList.remove('hidden');
+      scoreCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+
+    function renderStudentScoreCard(student) {
+      const metrics = calculateStudentMetrics(student);
+
+      // 基本資料
+      document.getElementById('studentSeatBadge').textContent = `${student.seat} 號`;
+      document.getElementById('studentNameDisplay').textContent = formatStudentName(student.name);
+
+      // 頂部重點卡片
+      document.getElementById('summaryChinese').textContent = formatScore(metrics.chiTotal);
+      document.getElementById('summaryEnglish').textContent = formatScore(metrics.engTotal);
+      document.getElementById('summaryMath').textContent = formatScore(metrics.mathTotal);
+      document.getElementById('summarySocial').textContent = formatScore(metrics.socialAvg);
+      document.getElementById('summaryBio').textContent = formatScore(metrics.bio);
+      document.getElementById('summaryTotalAvg').textContent = formatScore(metrics.fiveSubjectAvg);
+
+      // 明細表欄位
+      document.getElementById('detailChiChoice').textContent = formatScore(student.chiChoice);
+      document.getElementById('detailChiHand').textContent = formatScore(student.chiHand);
+      document.getElementById('detailChiTotal').textContent = formatScore(metrics.chiTotal);
+
+      document.getElementById('detailEngChoice').textContent = formatScore(student.engChoice);
+      document.getElementById('detailEngHand').textContent = formatScore(student.engHand);
+      document.getElementById('detailEngTotal').textContent = formatScore(metrics.engTotal);
+
+      document.getElementById('detailMathChoice').textContent = formatScore(student.mathChoice);
+      document.getElementById('detailMathNonChoice').textContent = formatScore(student.mathNonChoice);
+      document.getElementById('detailMathTotal').textContent = formatScore(metrics.mathTotal);
+
+      document.getElementById('detailHistory').textContent = formatScore(student.history);
+      document.getElementById('detailGeography').textContent = formatScore(student.geography);
+      document.getElementById('detailCivics').textContent = formatScore(student.civics);
+      document.getElementById('detailSocialAvg').textContent = formatScore(metrics.socialAvg);
+
+      document.getElementById('detailBiologyInline').textContent = formatScore(metrics.bio);
+      document.getElementById('detailBiology').textContent = formatScore(metrics.bio);
+
+      // 導師評語
+      const commentBox = document.getElementById('teacherCommentBox');
+      const commentText = document.getElementById('teacherCommentText');
+      if (student.comment && student.comment.trim() !== '') {
+        commentText.textContent = student.comment.trim();
+        commentBox.classList.remove('hidden');
+      } else {
+        commentBox.classList.add('hidden');
+      }
+
+      // 繪製長條圖
+      renderBarChart(student, metrics);
+    }
+
+    function renderBarChart(student, metrics) {
+      const items = [
+        { label: '國文總分', score: metrics.chiTotal, color: '#5B7A67' },
+        { label: '英文總分', score: metrics.engTotal, color: '#6B8E9B' },
+        { label: '數學總分', score: metrics.mathTotal, color: '#D97757' },
+        { label: '社會平均', score: metrics.socialAvg, color: '#C88A36' },
+        { label: '自然(生物)', score: metrics.bio, color: '#7A8B69' },
+        { label: '└ 歷史單科', score: Number(student.history || 0), color: '#D8A962', sub: true },
+        { label: '└ 地理單科', score: Number(student.geography || 0), color: '#D8A962', sub: true },
+        { label: '└ 公民單科', score: Number(student.civics || 0), color: '#D8A962', sub: true }
+      ];
+
+      const container = document.getElementById('barChartContainer');
+      container.innerHTML = items.map(item => {
+        const pct = Math.min(100, Math.max(0, item.score));
+        return `
+          <div class="${item.sub ? 'pl-4 opacity-90' : ''}">
+            <div class="flex justify-between text-xs sm:text-sm mb-1">
+              <span class="${item.sub ? 'text-muji-muted' : 'font-semibold text-muji-text'}">${item.label}</span>
+              <span class="font-bold text-muji-text">${formatScore(item.score)} 分</span>
+            </div>
+            <div class="w-full h-2.5 bg-white rounded-full overflow-hidden border border-muji-border/60">
+              <div class="h-full rounded-full transition-all duration-500" style="width: ${pct}%; background-color: ${item.color};"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.switchResultSubTab = function (tab) {
+      const tablePane = document.getElementById('resultTablePane');
+      const chartPane = document.getElementById('resultChartPane');
+      const tableBtn = document.getElementById('tabTableBtn');
+      const chartBtn = document.getElementById('tabChartBtn');
+
+      if (tab === 'table') {
+        tablePane.classList.remove('hidden');
+        chartPane.classList.add('hidden');
+        tableBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-white text-muji-text shadow-sm transition-all';
+        chartBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-muji-muted hover:text-muji-text transition-all';
+      } else {
+        tablePane.classList.add('hidden');
+        chartPane.classList.remove('hidden');
+        chartBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-white text-muji-text shadow-sm transition-all';
+        tableBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-muji-muted hover:text-muji-text transition-all';
+      }
+    };
+
+    window.clearScoreCard = function () {
+      document.getElementById('scoreCardContainer').classList.add('hidden');
+      document.getElementById('idNumberInput').value = '';
+      document.getElementById('idNumberInput').focus();
+    };
+
+    // ==================== 教師後台驗證與切換 ====================
+    window.handleAdminButtonClick = function () {
+      if (isAdminAuthenticated) {
+        const isCurrentlyAdmin = !document.getElementById('adminView').classList.contains('hidden');
+        if (isCurrentlyAdmin) {
+          exitAdminView();
+        } else {
+          enterAdminView();
+        }
+      } else {
+        document.getElementById('passwordErrorMsg').classList.add('hidden');
+        document.getElementById('adminPasswordInput').value = '';
+        document.getElementById('passwordModal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('adminPasswordInput').focus(), 50);
+      }
+    };
+
+    window.closePasswordModal = function () {
+      document.getElementById('passwordModal').classList.add('hidden');
+    };
+
+    window.verifyAdminPassword = function (e) {
+      e.preventDefault();
+      const inputPwd = document.getElementById('adminPasswordInput').value;
+      if (inputPwd === appState.settings.adminPassword) {
+        isAdminAuthenticated = true;
+        closePasswordModal();
+        enterAdminView();
+        showToast("已進入教師管理後台", "success");
+      } else {
+        document.getElementById('passwordErrorMsg').classList.remove('hidden');
+      }
+    };
+
+    function enterAdminView() {
+      document.getElementById('parentView').classList.add('hidden');
+      document.getElementById('adminView').classList.remove('hidden');
+      document.getElementById('adminBtnLabel').textContent = '返回查詢頁';
+      renderAdminTable();
+    }
+
+    window.exitAdminView = function () {
+      document.getElementById('adminView').classList.add('hidden');
+      document.getElementById('parentView').classList.remove('hidden');
+      document.getElementById('adminBtnLabel').textContent = '教師管理';
+    };
+
+    window.switchAdminTab = function (tabName) {
+      const panes = {
+        import: document.getElementById('adminPaneImport'),
+        list: document.getElementById('adminPaneList'),
+        settings: document.getElementById('adminPaneSettings')
+      };
+      const btns = {
+        import: document.getElementById('adminTabImport'),
+        list: document.getElementById('adminTabList'),
+        settings: document.getElementById('adminTabSettings')
+      };
+
+      Object.keys(panes).forEach(key => {
+        if (key === tabName) {
+          panes[key].classList.remove('hidden');
+          btns[key].className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-muji-sage text-white shadow-sm transition-all';
+        } else {
+          panes[key].classList.add('hidden');
+          btns[key].className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-muji-card text-muji-muted hover:text-muji-text border border-muji-border transition-all';
+        }
+      });
+
+      if (tabName === 'list') renderAdminTable();
+    };
+
+    // ==================== Excel 批次貼上解析匯入 ====================
+    window.fillSamplePasteText = function () {
+      const sample = [
+        "座號\t姓名\t身分證字號\t國文選擇\t國文手寫\t英文選擇\t英文手寫\t數學選擇\t數學非選\t歷史\t地理\t公民\t生物\t老師評語",
+        "01\t陳宇軒\tA123456789\t68\t20\t72\t18\t65\t15\t88\t84\t92\t86\t國英表現亮眼，數學非選題可再多加練習！",
+        "02\t林品妍\tF223456789\t74\t21\t76\t19\t75\t18\t94\t90\t96\t92\t各科發展非常均衡且優秀，繼續保持！",
+        "03\t張祐誠\tA198765432\t58\t16\t60\t14\t68\t16\t76\t72\t80\t84\t數理與生物觀念清晰，國英手寫可多加練習。",
+        "04\t黃子晴\tB211223344\t70\t19\t68\t17\t62\t14\t82\t86\t88\t80\t上課態度認真，社會科表現穩定進步中！"
+      ].join("\n");
+      document.getElementById('excelPasteArea').value = sample;
+    };
+
+    window.parseAndImportData = async function () {
+      const rawText = document.getElementById('excelPasteArea').value.trim();
+      if (!rawText) {
+        showToast("請先貼上成績資料再執行匯入", "warning");
+        return;
+      }
+
+      const lines = rawText.split(/\r?\n/).filter(line => line.trim() !== '');
+      const parsedStudents = [];
+      let skippedCount = 0;
+
+      for (let i = 0; i < lines.length; i++) {
+        // 優先以 Tab 分隔（Excel/Sheets 預設），若無 Tab 則以逗號分隔
+        const cols = lines[i].includes('\t')
+          ? lines[i].split('\t').map(c => c.trim())
+          : lines[i].split(',').map(c => c.trim());
+
+        if (cols.length < 13) {
+          skippedCount++;
+          continue;
+        }
+
+        // 自動跳過標題列（若第 3 欄包含「身分證」或第 4 欄不是數字）
+        if (cols[2].includes('身分證') || isNaN(parseFloat(cols[3]))) {
+          continue;
+        }
+
+        const cleanId = cols[2].toUpperCase().replace(/\s+/g, '');
+        if (!cleanId) {
+          skippedCount++;
+          continue;
+        }
+
+        parsedStudents.push({
+          seat: cols[0].padStart(2, '0'),
+          name: cols[1],
+          idNumber: cleanId,
+          chiChoice: parseFloat(cols[3]) || 0,
+          chiHand: parseFloat(cols[4]) || 0,
+          engChoice: parseFloat(cols[5]) || 0,
+          engHand: parseFloat(cols[6]) || 0,
+          mathChoice: parseFloat(cols[7]) || 0,
+          mathNonChoice: parseFloat(cols[8]) || 0,
+          history: parseFloat(cols[9]) || 0,
+          geography: parseFloat(cols[10]) || 0,
+          civics: parseFloat(cols[11]) || 0,
+          biology: parseFloat(cols[12]) || 0,
+          comment: cols[13] || ''
+        });
+      }
+
+      if (parsedStudents.length === 0) {
+        showToast("未能解析出有效資料，請確認欄位是否至少包含 13 欄且分數為數字", "error");
+        return;
+      }
+
+      const importMode = document.querySelector('input[name="importMode"]:checked').value;
+      if (importMode === 'replace') {
+        appState.students = parsedStudents;
+      } else {
+        // 合併更新
+        const map = new Map(appState.students.map(s => [s.idNumber, s]));
+        parsedStudents.forEach(s => map.set(s.idNumber, s));
+        appState.students = Array.from(map.values()).sort((a, b) => a.seat.localeCompare(b.seat, undefined, { numeric: true }));
+      }
+
+      appState.isDemoData = false;
+      applySettingsToUI();
+      renderAdminTable();
+      await persistDataToCloud();
+
+      switchAdminTab('list');
+      showToast(`成功匯入 ${parsedStudents.length} 筆學生成績！` + (skippedCount > 0 ? `（略過 ${skippedCount} 行格式不符）` : ''), "success");
+    };
+
+    // ==================== 成績總表預覽與編輯 ====================
+    function renderAdminTable() {
+      const tbody = document.getElementById('adminTableBody');
+      const countBadge = document.getElementById('studentCountBadge');
+      countBadge.textContent = `目前共 ${appState.students.length} 筆學生成績`;
+
+      if (appState.students.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="13" class="py-10 text-center text-muji-muted">
+              目前尚無學生成績資料，請至「1. Excel 批次貼上匯入」或點擊上方「+ 新增單筆學生」。
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = appState.students.map((s, idx) => {
+        const m = calculateStudentMetrics(s);
+        return `
+          <tr class="hover:bg-muji-bg/70 transition-colors">
+            <td class="py-3 px-3 font-medium">${s.seat}</td>
+            <td class="py-3 px-3 font-bold text-muji-text">${s.name}</td>
+            <td class="py-3 px-3 font-mono text-xs text-muji-muted">${s.idNumber}</td>
+            <td class="py-3 px-3 text-right">${formatScore(s.chiChoice)} / ${formatScore(s.chiHand)}</td>
+            <td class="py-3 px-3 text-right font-bold text-muji-sageDark bg-muji-sageLight/30">${formatScore(m.chiTotal)}</td>
+            <td class="py-3 px-3 text-right">${formatScore(s.engChoice)} / ${formatScore(s.engHand)}</td>
+            <td class="py-3 px-3 text-right font-bold text-muji-sageDark bg-muji-sageLight/30">${formatScore(m.engTotal)}</td>
+            <td class="py-3 px-3 text-right">${formatScore(s.mathChoice)} / ${formatScore(s.mathNonChoice)}</td>
+            <td class="py-3 px-3 text-right font-bold text-muji-sageDark bg-muji-sageLight/30">${formatScore(m.mathTotal)}</td>
+            <td class="py-3 px-3 text-right">${formatScore(s.history)} / ${formatScore(s.geography)} / ${formatScore(s.civics)}</td>
+            <td class="py-3 px-3 text-right font-bold text-muji-sageDark bg-muji-sageLight/30">${formatScore(m.socialAvg)}</td>
+            <td class="py-3 px-3 text-right font-semibold">${formatScore(m.bio)}</td>
+            <td class="py-3 px-3 text-center">
+              <div class="inline-flex items-center gap-1">
+                <button onclick="openEditModal(${idx})" class="px-2 py-1 rounded-lg bg-muji-surface hover:bg-muji-sage hover:text-white text-xs font-medium transition-colors">編輯</button>
+                <button onclick="deleteStudent(${idx})" class="px-2 py-1 rounded-lg bg-muji-terraLight text-muji-terracotta hover:bg-muji-terracotta hover:text-white text-xs font-medium transition-colors">刪除</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    window.openEditModal = function (index) {
+      const modal = document.getElementById('editStudentModal');
+      const title = document.getElementById('editModalTitle');
+      document.getElementById('editOriginalId').value = index !== null ? index : '';
+
+      if (index !== null && appState.students[index]) {
+        const s = appState.students[index];
+        title.textContent = `編輯學生成績 — ${s.seat}號 ${s.name}`;
+        document.getElementById('editSeat').value = s.seat;
+        document.getElementById('editName').value = s.name;
+        document.getElementById('editIdNumber').value = s.idNumber;
+        document.getElementById('editChiChoice').value = s.chiChoice;
+        document.getElementById('editChiHand').value = s.chiHand;
+        document.getElementById('editEngChoice').value = s.engChoice;
+        document.getElementById('editEngHand').value = s.engHand;
+        document.getElementById('editMathChoice').value = s.mathChoice;
+        document.getElementById('editMathNonChoice').value = s.mathNonChoice;
+        document.getElementById('editHistory').value = s.history;
+        document.getElementById('editGeography').value = s.geography;
+        document.getElementById('editCivics').value = s.civics;
+        document.getElementById('editBiology').value = s.biology;
+        document.getElementById('editComment').value = s.comment || '';
+      } else {
+        title.textContent = '新增單筆學生成績';
+        document.getElementById('editStudentForm').reset();
+      }
+      modal.classList.remove('hidden');
+    };
+
+    window.closeEditModal = function () {
+      document.getElementById('editStudentModal').classList.add('hidden');
+    };
+
+    window.saveEditedStudent = async function (e) {
+      e.preventDefault();
+      const idxStr = document.getElementById('editOriginalId').value;
+      const newStudent = {
+        seat: document.getElementById('editSeat').value.trim().padStart(2, '0'),
+        name: document.getElementById('editName').value.trim(),
+        idNumber: document.getElementById('editIdNumber').value.trim().toUpperCase().replace(/\s+/g, ''),
+        chiChoice: parseFloat(document.getElementById('editChiChoice').value) || 0,
+        chiHand: parseFloat(document.getElementById('editChiHand').value) || 0,
+        engChoice: parseFloat(document.getElementById('editEngChoice').value) || 0,
+        engHand: parseFloat(document.getElementById('editEngHand').value) || 0,
+        mathChoice: parseFloat(document.getElementById('editMathChoice').value) || 0,
+        mathNonChoice: parseFloat(document.getElementById('editMathNonChoice').value) || 0,
+        history: parseFloat(document.getElementById('editHistory').value) || 0,
+        geography: parseFloat(document.getElementById('editGeography').value) || 0,
+        civics: parseFloat(document.getElementById('editCivics').value) || 0,
+        biology: parseFloat(document.getElementById('editBiology').value) || 0,
+        comment: document.getElementById('editComment').value.trim()
+      };
+
+      if (idxStr !== '') {
+        appState.students[parseInt(idxStr, 10)] = newStudent;
+      } else {
+        appState.students.push(newStudent);
+      }
+
+      appState.students.sort((a, b) => a.seat.localeCompare(b.seat, undefined, { numeric: true }));
+      appState.isDemoData = false;
+      closeEditModal();
+      applySettingsToUI();
+      renderAdminTable();
+      await persistDataToCloud();
+      showToast("已儲存學生成績資料", "success");
+    };
+
+    window.deleteStudent = function (index) {
+      const target = appState.students[index];
+      if (!target) return;
+      showCustomConfirm(
+        "刪除學生資料",
+        `確定要刪除「${target.seat}號 ${target.name}」的成績資料嗎？`,
+        async () => {
+          appState.students.splice(index, 1);
+          renderAdminTable();
+          await persistDataToCloud();
+          showToast("已刪除該筆學生資料", "success");
+        }
+      );
+    };
+
+    window.confirmClearAllStudents = function () {
+      showCustomConfirm(
+        "清空全部成績資料",
+        "此操作將清空目前所有學生的成績名單，確定要繼續嗎？",
+        async () => {
+          appState.students = [];
+          appState.isDemoData = false;
+          applySettingsToUI();
+          renderAdminTable();
+          await persistDataToCloud();
+          showToast("已清空全部成績資料", "success");
+        }
+      );
+    };
+
+    window.restoreDemoData = async function () {
+      appState.students = JSON.parse(JSON.stringify(DEFAULT_DEMO_STUDENTS));
+      appState.isDemoData = true;
+      applySettingsToUI();
+      renderAdminTable();
+      await persistDataToCloud();
+      showToast("已還原為 3 筆範例測試資料", "success");
+    };
+
+    // ==================== 系統設定儲存 ====================
+    window.saveSystemSettings = async function () {
+      const newSchool = document.getElementById('settingSchoolTitle').value.trim();
+      const newExam = document.getElementById('settingExamSubtitle').value.trim();
+      const newPwd = document.getElementById('settingAdminPassword').value.trim();
+      const maskName = document.getElementById('settingMaskName').checked;
+
+      if (!newSchool || !newExam || !newPwd) {
+        showToast("學校名稱、段考標題與管理密碼皆不可為空", "warning");
+        return;
+      }
+
+      appState.settings = {
+        schoolTitle: newSchool,
+        examSubtitle: newExam,
+        adminPassword: newPwd,
+        maskName
+      };
+
+      applySettingsToUI();
+      await persistDataToCloud();
+      showToast("系統設定已成功儲存", "success");
+    };
+
+    // ==================== 匯出家長專用獨立 HTML 檔 ====================
+    window.exportStandaloneHtml = function () {
+      if (appState.students.length === 0) {
+        showToast("目前名單為空，請先匯入學生成績再執行匯出", "warning");
+        return;
+      }
+
+      try {
+        // 將成績與設定編碼為 Base64 字串嵌入 HTML 中
+        const payloadToEmbed = encodePayload({
+          settings: appState.settings,
+          students: appState.students
+        });
+
+        // 複製目前整份 HTML 結構
+        const docClone = document.documentElement.cloneNode(true);
+
+        // 重設匯出檔的預設視圖為家長查詢首頁，隱藏後台與彈窗
+        const parentView = docClone.querySelector('#parentView');
+        const adminView = docClone.querySelector('#adminView');
+        const scoreCard = docClone.querySelector('#scoreCardContainer');
+        const notFound = docClone.querySelector('#notFoundAlert');
+        const demoHint = docClone.querySelector('#demoHintBox');
+        const idInput = docClone.querySelector('#idNumberInput');
+
+        if (parentView) parentView.classList.remove('hidden');
+        if (adminView) adminView.classList.add('hidden');
+        if (scoreCard) scoreCard.classList.add('hidden');
+        if (notFound) notFound.classList.add('hidden');
+        if (demoHint) demoHint.style.display = 'none';
+        if (idInput) idInput.setAttribute('value', '');
+
+        // 將編碼後的成績資料寫入 EMBEDDED_CLASS_PAYLOAD 標籤
+        const payloadScript = docClone.querySelector('#EMBEDDED_CLASS_PAYLOAD');
+        if (payloadScript) {
+          payloadScript.textContent = payloadToEmbed;
+        }
+
+        const finalHtml = '<!DOCTYPE html>\n' + docClone.outerHTML;
+        const blob = new Blob([finalHtml], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+
+        const safeFileName = `${appState.settings.schoolTitle}_${appState.settings.examSubtitle}_成績查詢.html`
+          .replace(/[\\/:*?"<>|\s]+/g, '_');
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = safeFileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        showToast("已匯出家長專用獨立 HTML 檔！可直接分享給家長查詢。", "success");
+      } catch (err) {
+        console.error("匯出獨立 HTML 失敗:", err);
+        showToast("匯出失敗，請稍後再試", "error");
+      }
+    };
+
+    // ==================== 共用 UI 元件（Toast 與自訂確認視窗） ====================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-muji-sage text-white',
+        error: 'bg-muji-terracotta text-white',
+        warning: 'bg-amber-600 text-white',
+        info: 'bg-muji-text text-white'
+      };
+      toast.className = `px-4 py-3 rounded-2xl shadow-lg text-sm font-medium flex items-center gap-2 fade-in ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function showCustomConfirm(title, message, onConfirm) {
+      const modal = document.getElementById('confirmDialogModal');
+      document.getElementById('confirmDialogTitle').textContent = title;
+      document.getElementById('confirmDialogMessage').textContent = message;
+      modal.classList.remove('hidden');
+
+      const okBtn = document.getElementById('confirmOkBtn');
+      const cancelBtn = document.getElementById('confirmCancelBtn');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+      };
+
+      cancelBtn.onclick = cleanup;
+      okBtn.onclick = () => {
+        cleanup();
+        onConfirm();
+      };
+    }
+
+    // 啟動應用程式
+    window.addEventListener('DOMContentLoaded', initAppData);
+  </script>
+</body>
+</html>
